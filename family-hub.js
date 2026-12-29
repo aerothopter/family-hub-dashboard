@@ -795,25 +795,21 @@ class FamilyChoreCard extends HTMLElement {
       .empty { font-size: 24px; padding: 12px 4px; color: var(--muted); }
       .row.nope { animation: nope 400ms; } @keyframes nope { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
       .party { animation: bounce 600ms var(--ease); z-index: 1; }
-      @keyframes bounce { 30% { transform: scale(1.05); } 60% { transform: scale(0.98); } }
-      .burst { position: absolute; right: 52px; top: 50%; pointer-events: none; }
-      .burst ha-icon { position: absolute; --mdc-icon-size: 40px; color: ${md('tertiary', '--accent-color')}; animation: fly 900ms ease-out forwards; }
-      @keyframes fly { to { transform: translate(var(--dx), var(--dy)) scale(0.4) rotate(180deg); opacity: 0; } }
-      .plus { position: absolute; right: 120px; top: 8px; font-size: 44px; font-weight: 700; pointer-events: none;
-              color: ${md('tertiary', '--accent-color')}; animation: up 1500ms var(--ease) forwards; }
-      .plus ha-icon { --mdc-icon-size: 44px; }
-      @keyframes up { to { transform: translateY(-90px); opacity: 0; } }
+      @keyframes bounce { 30% { transform: scale(1.08); } 60% { transform: scale(0.97); } }
+      /* Celebration layer: outside ha-card (whose containment would clip it), in screen coordinates. */
+      .fx { position: fixed; inset: 0; z-index: 5; pointer-events: none; overflow: hidden; }
+      .fx > * { position: absolute; color: ${md('tertiary', '--accent-color')}; }
       @container (max-width: 560px) { /* half-width Overview card: shrink the header so it stays on one line */
         .head { gap: 12px; font-size: 28px; } .head .av { width: 56px !important; height: 56px !important; font-size: 22px !important; }
         .pig { width: 64px; height: 64px; --mdc-icon-size: 64px; }
         .stars { font-size: 30px; gap: 4px; } .stars ha-icon { --mdc-icon-size: 32px; }
         .row { gap: 12px; padding-left: 16px; } .row > ha-icon { --mdc-icon-size: 40px; } .row button.skip { min-width: 120px; }
         .row .check { width: 56px; min-width: 56px; height: 56px; min-height: 56px; --mdc-icon-size: 34px; } }
-      @media (prefers-reduced-motion: reduce) { .party, .burst, .plus { animation: none; } }
+      @media (prefers-reduced-motion: reduce) { .party { animation: none; } }
     </style><ha-card>
       <div class="head">${avatar(p, 64)}<span class="n">${esc(c.name)}</span><button class="bank" aria-label="${esc(c.name)}'s bank">${pig}${total}</button></div>
       ${body}
-    </ha-card>${bank}`;
+    </ha-card>${bank}<div class="fx"></div>`;
     // Re-render starts the pig at its old level, then it fills slowly to the new one.
     const fill = this.shadowRoot.querySelector('.pig .fill');
     if (fill) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.clipPath = inset(pct); }));
@@ -873,15 +869,46 @@ class FamilyChoreCard extends HTMLElement {
       btn.disabled = false; const row = btn.closest('.row'); row.classList.add('nope'); setTimeout(() => row.classList.remove('nope'), 400);
     });
   }
+  // Burst at the check, then the row's points icon flies into the total, like a deposit, with a smaller burst there.
   _celebrate(row, ch) {
-    this._party = true;
+    const fx = this.shadowRoot.querySelector('.fx'), icon = esc(this._d.icon), total = this.shadowRoot.querySelector('.head .stars');
+    const mid = el => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
+    const put = (html, x, y, size) => {
+      fx.insertAdjacentHTML('beforeend', html);
+      const el = fx.lastElementChild;
+      Object.assign(el.style, { left: `${x - size / 2}px`, top: `${y - size / 2}px` });
+      el.style.setProperty('--mdc-icon-size', `${size}px`);
+      return el;
+    };
+    const spray = (x, y, n, reach, size) => { for (let k = 0; k < n; k++) {
+      const a = (k / n) * 2 * Math.PI + Math.random() * 0.4, r = reach * (0.7 + Math.random() * 0.5);
+      put(`<ha-icon icon="${icon}"></ha-icon>`, x, y, size).animate([
+        { transform: 'translate(0, 0) scale(1)', opacity: 1 }, { opacity: 1, offset: 0.7 },
+        { transform: `translate(${Math.cos(a) * r}px, ${Math.sin(a) * r}px) scale(0.5) rotate(200deg)`, opacity: 0 }],
+      { duration: 1000, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' });
+    } };
+    const [x0, y0] = mid(row.querySelector('.check') || row);
     row.classList.add('party');
-    const stars = Array.from({ length: 10 }, (_, k) => {
-      const a = (k / 10) * 2 * Math.PI, r = 110 + Math.random() * 60;
-      return `<ha-icon icon="${esc(this._d.icon)}" style="--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r}px"></ha-icon>`;
-    }).join('');
-    row.insertAdjacentHTML('beforeend', `<span class="burst">${stars}</span><span class="plus">+${ch.points} <ha-icon icon="${esc(this._d.icon)}"></ha-icon></span>`);
-    this._party = setTimeout(() => { this._party = null; this._render(); }, 1500);
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      spray(x0, y0, 14, 260, 64);
+      if (total) {
+        // The row's points icon lifts off into the total while the row's number fades out.
+        const pts = row.querySelector('.pts'), from = pts?.querySelector('ha-icon') || row.querySelector('.check') || row;
+        const [xs, ys] = mid(from), [x1, y1] = mid(total.querySelector('ha-icon') || total), dx = x1 - xs, dy = y1 - ys;
+        pts?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 500, delay: 250, fill: 'forwards' });
+        const star = put(`<ha-icon icon="${icon}"></ha-icon>`, xs, ys, 52);
+        star.animate([ // arcs up and over on its way to the total
+          { transform: 'translate(0, 0) scale(0.5)' },
+          { transform: `translate(${dx * 0.4}px, ${dy * 0.6 - 140}px) scale(1.4)`, offset: 0.5 },
+          { transform: `translate(${dx}px, ${dy}px) scale(0.6)` }],
+        { duration: 900, delay: 250, easing: 'cubic-bezier(0.5, 0, 0.6, 1)', fill: 'both' }).finished.then(() => {
+          star.remove();
+          spray(x1, y1, 10, 90, 32);
+          total.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.4)' }, { transform: 'scale(1)' }], { duration: 450, easing: 'ease-out' });
+        });
+      }
+    }
+    this._party = setTimeout(() => { this._party = null; this._render(); }, 2200);
   }
 }
 
