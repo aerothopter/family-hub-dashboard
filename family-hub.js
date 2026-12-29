@@ -139,6 +139,20 @@ class FamilyHubView extends HTMLElement {
     clearTimeout(this._idle);
     if (this._c && this._c.path !== 'home') this._idle = setTimeout(() => navigate('home'), 120000);
   }
+  _kioskSwitch() {
+    const dash = location.pathname.split('/')[1];
+    const mine = Object.values(this._hass.entities || {}).filter(e => e.platform === 'simple_kiosk' && e.translation_key === 'kiosk_mode');
+    const hit = mine.find(e => (this._hass.devices || {})[e.device_id]?.model === `Dashboard (${dash})`) || (mine.length === 1 ? mine[0] : null);
+    return hit?.entity_id;
+  }
+  _kioskButton() {
+    const b = this.shadowRoot.querySelector('.kiosk'), eid = this._kioskSwitch();
+    b.hidden = !eid; b.disabled = false;
+    if (!eid) return;
+    const on = this._hass.states[eid]?.state === 'on';
+    b.querySelector('ha-icon').setAttribute('icon', on ? 'mdi:fullscreen-exit' : 'mdi:fullscreen');
+    b.lastChild.textContent = on ? 'Show sidebar (kiosk off)' : 'Hide sidebar (kiosk on)';
+  }
   // Light while the sun is up, dark after sunset. 'settheme' is HA's internal frontend event (undocumented).
   // Checked on every update, not just when the sun changes: HA can re-apply the saved theme choice later (after a
   // reconnect, or when its theme settings load after us), which used to leave the Hearth dark all day.
@@ -175,9 +189,10 @@ class FamilyHubView extends HTMLElement {
       .sheet.small { width: 720px; }
       .sheet h2 { margin: 0 0 40px; font-size: 40px; font-weight: 500; }
       .actions { display: flex; gap: var(--row-gap); }
-      .logout, .refresh { flex: 1; display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 112px; border-radius: 56px;
+      .actions + .actions { margin-top: var(--row-gap); } .kiosk[hidden] { display: none; }
+      .logout, .refresh, .kiosk { flex: 1; display: flex; align-items: center; justify-content: center; gap: 16px; min-height: 112px; border-radius: 56px;
                 font-size: 32px; font-weight: 500; background: var(--row-bg); transition: background 200ms; }
-      .logout ha-icon, .refresh ha-icon { --mdc-icon-size: 40px; }
+      .logout ha-icon, .refresh ha-icon, .kiosk ha-icon { --mdc-icon-size: 40px; }
       .logout.confirm { background: ${md('error', '--error-color')}; color: ${md('on-error', '--text-primary-color')}; }
       .sheet { position: relative; width: 960px; max-height: 1600px; overflow: auto; box-sizing: border-box; padding: 48px;
                border-radius: 28px; background: ${md('surface-container-high', '--card-background-color')}; animation: pop 300ms var(--ease); }
@@ -231,13 +246,14 @@ class FamilyHubView extends HTMLElement {
       <div class="scrim" hidden><div class="sheet"></div></div>
       <div class="scrim settings" hidden><div class="sheet small"><button class="close" aria-label="Close">×</button>
         <h2>Settings</h2><div class="actions"><button class="refresh"><ha-icon icon="mdi:refresh"></ha-icon><span>Refresh</span></button>
-        <button class="logout"><ha-icon icon="mdi:logout"></ha-icon><span>Log out</span></button></div></div></div>
+        <button class="logout"><ha-icon icon="mdi:logout"></ha-icon><span>Log out</span></button></div>
+        <div class="actions"><button class="kiosk" hidden><ha-icon></ha-icon><span></span></button></div></div></div>
     </div>`;
     root.querySelector('.wx').addEventListener('click', () => this._openWeather());
     // Adult views only. Logging out needs the Hub password to undo, so it takes a second tap within 5 s.
     const set = root.querySelector('.settings'), out = set.querySelector('.logout');
     const closeSet = () => { set.hidden = true; clearTimeout(this._outTimer); out.classList.remove('confirm'); out.lastChild.textContent = 'Log out'; };
-    root.querySelector('.gear')?.addEventListener('click', () => { set.hidden = false; clearTimeout(this._setTimer); this._setTimer = setTimeout(closeSet, 60000); });
+    root.querySelector('.gear')?.addEventListener('click', () => { this._kioskButton(); set.hidden = false; clearTimeout(this._setTimer); this._setTimer = setTimeout(closeSet, 60000); });
     set.addEventListener('click', e => { if (e.target === set || e.target.closest('.close')) closeSet(); });
     // Refresh: ask HA to re-poll the calendars now (Google otherwise polls every 15 min), then reload the page,
     // which also loads a new family-hub.js after a HACS update. update_entity is not admin-only, so the Hub user may call it.
@@ -249,6 +265,15 @@ class FamilyHubView extends HTMLElement {
       // HACS gives family-hub.js a new ?hacstag= on every update, so the browser's HTTP cache can't serve the old file either.
       const clear = window.caches ? caches.keys().then(ks => Promise.all(ks.map(k => caches.delete(k)))).catch(() => {}) : Promise.resolve();
       Promise.race([Promise.all([ask.catch(() => {}), clear]), new Promise(ok => setTimeout(ok, 10000))]).then(() => location.reload());
+    });
+    // Simple Kiosk's own "Kiosk mode" switch for this dashboard. The Kiosk login doesn't get Simple Kiosk's live update event,
+    // so reload the page to apply it. Switches aren't admin-only, so the Kiosk login may flip it.
+    set.querySelector('.kiosk').addEventListener('click', e => {
+      const eid = this._kioskSwitch(), on = this._hass.states[eid]?.state === 'on';
+      if (!eid) return;
+      e.currentTarget.disabled = true;
+      this._hass.callService('switch', on ? 'turn_off' : 'turn_on', { entity_id: eid })
+        .then(() => setTimeout(() => location.reload(), 500), err => { console.error('family-hub: kiosk switch failed', err); e.currentTarget.disabled = false; });
     });
     out.addEventListener('click', () => {
       if (!out.classList.contains('confirm')) {
@@ -768,7 +793,7 @@ class FamilyChoreCard extends HTMLElement {
         .head .goalpic { width: 88px; height: 64px; border-radius: 14px; } .pig { width: 64px; height: 64px; --mdc-icon-size: 64px; }
         .stars { font-size: 30px; gap: 4px; } .stars ha-icon { --mdc-icon-size: 32px; }
         .row { gap: 12px; padding-left: 16px; } .row > ha-icon { --mdc-icon-size: 40px; } .row button.skip { min-width: 120px; }
-        .row .check { width: 72px; min-width: 72px; height: 72px; } }
+        .row .check { width: 72px; min-width: 72px; height: 72px; min-height: 72px; } }
       @media (prefers-reduced-motion: reduce) { .party, .burst, .plus { animation: none; } }
     </style><ha-card>
       <div class="head">${avatar(p, 64)}<span class="n">${esc(c.name)}</span><img class="goalpic" src="/local/goals/${esc(c.slug)}.jpg" alt="" onerror="this.remove()">${pig}<span class="stars" aria-label="${esc(d?.unit || '')}"><ha-icon icon="${icon}"></ha-icon>${d ? d.points : '–'}</span></div>
