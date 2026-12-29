@@ -184,8 +184,8 @@ class FamilyHubView extends HTMLElement {
                background: color-mix(in srgb, ${md('scrim', '--primary-text-color')} 40%, transparent); }
       .scrim[hidden] { display: none; }
       .right { display: flex; align-items: center; gap: var(--pad); }
-      .gear { flex: none; width: 88px; height: 88px; border-radius: 44px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); }
-      .gear ha-icon { --mdc-icon-size: 48px; color: var(--muted); }
+      .gear { flex: none; width: 64px; height: 64px; border-radius: 32px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); }
+      .gear ha-icon { --mdc-icon-size: 36px; color: var(--muted); }
       .sheet.small { width: 720px; }
       .sheet h2 { margin: 0 0 40px; font-size: 40px; font-weight: 500; }
       .actions { display: flex; gap: var(--row-gap); }
@@ -197,7 +197,7 @@ class FamilyHubView extends HTMLElement {
       .sheet { position: relative; width: 960px; max-height: 1600px; overflow: auto; box-sizing: border-box; padding: 48px;
                border-radius: 28px; background: ${md('surface-container-high', '--card-background-color')}; animation: pop 300ms var(--ease); }
       @keyframes pop { from { opacity: 0; transform: scale(0.92); } }
-      .close { position: absolute; top: 24px; right: 24px; width: 88px; height: 88px; border-radius: 44px; font-size: 48px;
+      .close { position: absolute; top: 24px; right: 24px; width: 64px; height: 64px; border-radius: 32px; font-size: 48px;
                background: ${md('surface-container-highest', '--secondary-background-color')}; }
       .now { display: flex; align-items: center; gap: 24px; }
       .now ha-icon { --mdc-icon-size: 140px; color: ${md('primary', '--primary-color')}; }
@@ -376,7 +376,7 @@ class FamilyHubTabs extends HTMLElement {
     root.innerHTML = `<style>${BASE_CSS}
       ha-card { height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 28px; background: var(--card-bg); }
       .tabs { display: flex; gap: var(--row-gap); padding: var(--pad) var(--pad) 16px; }
-      .tabs button { flex: 1; min-height: 72px; border-radius: 36px; font-size: 28px; font-weight: 500; background: var(--row-bg); }
+      .tabs button { flex: 1; min-height: 56px; border-radius: 28px; font-size: 28px; font-weight: 500; background: var(--row-bg); }
       .tabs button.on { background: ${md('secondary-container', '--primary-color')}; color: ${md('on-secondary-container', '--text-primary-color')}; }
       .body { flex: 1; overflow: auto; padding: 0 var(--pad) var(--pad); }
       .body > * { display: none; } .body > .on { display: block; }
@@ -407,8 +407,8 @@ class FamilySkipPage extends HTMLElement {
         .page { max-width: 640px; margin: 0 auto; padding: 16px; box-sizing: border-box; }
         h1 { font-size: 28px; font-weight: 500; margin: 8px 4px 16px; }
         .kid { display: flex; align-items: center; gap: 12px; font-size: 20px; font-weight: 500; margin: 24px 4px 12px; }
-        /* The chore rows are sized for the 27" Hearth; scale them to phone touch size (rows ~68 px, text ~17 px). */
-        family-chore-card { display: block; zoom: 0.65; }
+        /* The chore rows are sized for the 27" Hearth; scale them to phone touch size (rows ~68 px, checks ~54 px, text ~22 px). */
+        family-chore-card { display: block; zoom: 0.85; }
         .kid .n { flex: 1; }
         .pts { display: flex; align-items: center; gap: 8px; } .pts ha-icon { --mdc-icon-size: 28px; color: ${md('tertiary', '--accent-color')}; }
         .pts input { width: 96px; height: 48px; box-sizing: border-box; padding: 0 12px; border-radius: 12px; font: inherit; font-size: 20px; text-align: right;
@@ -761,17 +761,17 @@ class FamilyChoreCard extends HTMLElement {
       .pig ha-icon { position: absolute; inset: 0; display: block; color: var(--muted); }
       .pig .fill { color: ${md('tertiary', '--accent-color')}; transition: clip-path 2500ms var(--ease); }
       ha-card { display: block; container-type: inline-size; }
-      .row { position: relative; display: flex; align-items: center; gap: 16px; min-height: 104px; padding: 8px 8px 8px 20px; box-sizing: border-box;
+      .row { position: relative; display: flex; align-items: center; gap: 16px; min-height: 80px; padding: 8px 8px 8px 20px; box-sizing: border-box;
              margin-bottom: var(--row-gap); border-radius: 20px; font-size: 26px; font-weight: 500; background: var(--row-bg); }
       .row > ha-icon { flex: none; --mdc-icon-size: 44px; color: ${md('primary', '--primary-color')}; }
       .row .n { flex: 1; min-width: 0; }
       .pts { display: flex; align-items: center; gap: 4px; padding-right: 12px; font-size: 22px; font-weight: 400; white-space: nowrap; color: var(--muted); }
       .pts ha-icon { --mdc-icon-size: 26px; color: ${md('tertiary', '--accent-color')}; }
-      .row button { flex: none; min-width: 144px; min-height: 88px; border-radius: 44px; font-size: 26px; font-weight: 500;
+      .row button { flex: none; min-width: 112px; min-height: 64px; border-radius: 32px; font-size: 26px; font-weight: 500;
                     background: ${md('primary', '--primary-color')}; color: ${md('on-primary', '--text-primary-color')}; }
       /* One round check per chore: outlined = ready to tap, filled green = done. While ChoreOps' midnight approval is pending, tapping the filled one undoes it. */
-      .row .check { flex: none; box-sizing: border-box; width: 88px; min-width: 88px; height: 88px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-                    --mdc-icon-size: 52px; background: none; border: 4px solid ${md('primary', '--primary-color')}; color: ${md('primary', '--primary-color')}; }
+      .row .check { flex: none; box-sizing: border-box; width: 64px; min-width: 64px; height: 64px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+                    --mdc-icon-size: 40px; background: none; border: 3px solid ${md('primary', '--primary-color')}; color: ${md('primary', '--primary-color')}; }
       .row .check.on { border-color: var(--success-color, var(--green-color)); background: var(--success-color, var(--green-color)); color: white; } /* M3 has no green; HA's success color */
       .row.done > ha-icon { color: var(--success-color, var(--green-color)); }
       .row button.skip { background: ${md('secondary-container', '--secondary-background-color')}; color: ${md('on-secondary-container', '--primary-text-color')}; }
@@ -793,7 +793,7 @@ class FamilyChoreCard extends HTMLElement {
         .head .goalpic { width: 88px; height: 64px; border-radius: 14px; } .pig { width: 64px; height: 64px; --mdc-icon-size: 64px; }
         .stars { font-size: 30px; gap: 4px; } .stars ha-icon { --mdc-icon-size: 32px; }
         .row { gap: 12px; padding-left: 16px; } .row > ha-icon { --mdc-icon-size: 40px; } .row button.skip { min-width: 120px; }
-        .row .check { width: 72px; min-width: 72px; height: 72px; min-height: 72px; } }
+        .row .check { width: 56px; min-width: 56px; height: 56px; min-height: 56px; --mdc-icon-size: 34px; } }
       @media (prefers-reduced-motion: reduce) { .party, .burst, .plus { animation: none; } }
     </style><ha-card>
       <div class="head">${avatar(p, 64)}<span class="n">${esc(c.name)}</span><img class="goalpic" src="/local/goals/${esc(c.slug)}.jpg" alt="" onerror="this.remove()">${pig}<span class="stars" aria-label="${esc(d?.unit || '')}"><ha-icon icon="${icon}"></ha-icon>${d ? d.points : '–'}</span></div>
