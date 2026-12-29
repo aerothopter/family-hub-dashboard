@@ -94,7 +94,7 @@ class FamilyHubStrategy extends HTMLElement {
                         views: p.kid ? ['day', 'week'] : ['day', 'week', 'month'] });
       if (p.kid) c.push(chores(p));
       const mine = [['To-do', `todo.${p.slug}`], ['Groceries', 'todo.groceries']].filter(([, e]) => has(e));
-      // Adults also get a tab per kid to skip chores for the day (no credit; it comes back next time it's due).
+      // Adults also get a tab per kid to skip (or un-skip) chores for today.
       if (!p.kid) mine.push(...people.filter(k => k.kid).map(k => [k.name, { ...chores(k), skip: true }]));
       if (!p.kid && mine.length) c.push(tabs(mine));
       // Hidden from HA's view tabs: with only Home visible, HA draws no tab bar. The photo bar navigates instead.
@@ -684,8 +684,15 @@ function fmtPoints(v, precision) {
   if (precision === 'adaptive') return String(v); // 3, 2.5 or 2.25
   return String(even(v, 0)); // fixed_0, ChoreOps' default
 }
-// ChoreOps keeps no record of a skip, so each Skip also writes a logbook line on the chore's sensor; every screen reads today's lines back.
-const SKIP_MSG = 'skipped for today (Family Hub)';
+// "Skipped" is a dashboard status for today only: ChoreOps has no per-chore field for it, so Skip and Un-skip write a
+// logbook line on the chore's sensor and every screen follows today's lines live. ChoreOps' due date is never touched.
+const SKIP_MSG = 'skipped for today (Family Hub)', UNSKIP_MSG = 'skip undone (Family Hub)';
+// Latest Skip/Un-skip line per chore sensor wins. Pure, exported for the self-check.
+function skippedFrom(events) {
+  const out = new Set();
+  [...events].sort((a, b) => a.when - b.when).forEach(e => (e.message === SKIP_MSG ? out.add(e.entity_id) : e.message === UNSKIP_MSG && out.delete(e.entity_id)));
+  return out;
+}
 function choreData(states, names, skipped = new Set()) {
   const want = names.map(n => String(n).toLowerCase());
   const helper = Object.values(states).find(s => s.attributes.purpose === 'purpose_dashboard_helper'
@@ -699,9 +706,8 @@ function choreData(states, names, skipped = new Set()) {
     return { eid: r.eid, name: r.name, icon: at.icon || 'mdi:checkbox-marked-circle-outline', points: fmtPoints(at.default_points, prec),
              done: CHORE_DONE.includes(r.state) || CHORE_PENDING.includes(r.state),
              undo: CHORE_PENDING.includes(r.state) ? at.disapprove_button_eid || null : null, skipped: skipped.has(r.eid) && !CHORE_DONE.includes(r.state), button: at.can_claim ? at.claim_button_eid : null,
-             // choreops.skip_chore_due_date needs a due date; shared/rotation chores refuse user_name (skips for every kid).
-             skip: at.due_date ? { chore_name: at.chore_name || r.name, ...(!at.completion_criteria || at.completion_criteria === 'independent' ? { user_name: at.user_name } : {}) } : null };
-  }).map(ch => (ch.skipped ? { ...ch, button: null, skip: null } : ch)).sort((x, y) => (x.done || x.skipped) - (y.done || y.skipped));
+             skip: !CHORE_DONE.includes(r.state) }; // a claimed (pending) chore may be skipped: its claim is undone first
+  }).map(ch => (ch.skipped ? { ...ch, done: false, undo: null, button: null, skip: false } : ch)).sort((x, y) => (x.done || x.skipped) - (y.done || y.skipped));
   const pointsEid = (a.core_sensors || {}).points_eid;
   const pts = states[pointsEid];
   const value = +pts?.state || 0; // ChoreOps' own total (the Manage page edits this one)
@@ -720,7 +726,7 @@ class FamilyChoreCard extends HTMLElement {
     this._hass = h;
     const d = choreData(h.states, [this._c.name, this._c.slug], this._skips);
     const day = ymd(new Date());
-    if (d && (day !== this._skipDay || JSON.stringify(d) !== this._sig)) { this._skipDay = day; this._loadSkips(d.eids); }
+    if (d) this._watchSkips(`${day}|${d.eids.join()}`, d.eids);
     const sig = JSON.stringify(d);
     if (sig === this._sig) return;
     this._sig = sig; this._d = d;
@@ -730,7 +736,10 @@ class FamilyChoreCard extends HTMLElement {
     if (!this.shadowRoot) {
       this.toggleAttribute('skip', !!this._c.skip); // inside an adult's tabs: just the rows, with Skip
       this.attachShadow({ mode: 'open' });
-      this.shadowRoot.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) (b.classList.contains('undo') ? this._undo : this._done).call(this, +b.dataset.i, b); });
+      this.shadowRoot.addEventListener('click', e => {
+        const b = e.target.closest('button[data-i]');
+        if (b) (b.classList.contains('undo') ? this._undo : b.classList.contains('skip') ? this._skip : this._done).call(this, +b.dataset.i, b);
+      });
     }
     const c = this._c, d = this._d, icon = esc(d?.icon || 'mdi:star');
     const p = { name: c.name, picture: c.picture, color: c.color };
@@ -747,8 +756,8 @@ class FamilyChoreCard extends HTMLElement {
           ${ch.done || ch.skipped ? '' : `<span class="pts">+${ch.points} <ha-icon icon="${icon}"></ha-icon></span>`}
           ${ch.undo ? `<button class="check on undo" data-i="${i}" aria-label="Done, tap to undo"><ha-icon icon="mdi:check"></ha-icon></button>`
             : ch.done ? '<span class="check on" role="img" aria-label="Done"><ha-icon icon="mdi:check"></ha-icon></span>'
-            : c.skip ? (ch.skip ? `<button class="skip" data-i="${i}">Skip</button>` : '')
-            : ch.button ? `<button class="check" data-i="${i}" aria-label="Done"><ha-icon icon="mdi:check"></ha-icon></button>` : ''}
+            : !c.skip && ch.button ? `<button class="check" data-i="${i}" aria-label="Done"><ha-icon icon="mdi:check"></ha-icon></button>` : ''}
+          ${!c.skip ? '' : ch.skipped ? `<button class="skip" data-i="${i}">Un-skip</button>` : ch.skip ? `<button class="skip" data-i="${i}">Skip</button>` : ''}
         </div>`).join('');
     this.shadowRoot.innerHTML = `<style>${BASE_CSS}
       ha-card { height: 100%; box-sizing: border-box; overflow: auto; border-radius: 28px; padding: var(--pad); background: var(--card-bg); }
@@ -806,7 +815,6 @@ class FamilyChoreCard extends HTMLElement {
   }
   _done(i, btn) {
     const ch = this._d.chores[i];
-    if (this._c.skip) return this._skip(ch, btn);
     if (!ch?.button || this._party) return;
     const row = btn.closest('.row');
     btn.disabled = true;
@@ -815,21 +823,21 @@ class FamilyChoreCard extends HTMLElement {
       btn.disabled = false; row.classList.add('nope'); setTimeout(() => row.classList.remove('nope'), 400);
     });
   }
-  _loadSkips(eids) {
-    // Twice: a skip made on another screen writes its logbook line just after the chore's state changes.
-    (this._skipT || []).forEach(clearTimeout);
-    this._skipT = [500, 4000].map(ms => setTimeout(async () => {
-      const start = startOfDay(new Date());
-      try {
-        const evs = await this._hass.callWS({ type: 'logbook/get_events', start_time: start.toISOString(), end_time: new Date().toISOString(), entity_ids: eids });
-        const skips = new Set(evs.filter(e => e.message === SKIP_MSG).map(e => e.entity_id));
-        if ([...skips].join() === [...(this._skips || [])].join()) return;
-        this._skips = skips;
-        const d = choreData(this._hass.states, [this._c.name, this._c.slug], skips);
-        this._sig = JSON.stringify(d); this._d = d; if (!this._party) this._render();
-      } catch (err) { console.error('family-chore-card: logbook read failed', err); }
-    }, ms));
+  // Follows today's Skip/Un-skip lines live, including ones made on another screen. Re-subscribes at midnight or when chores change.
+  _watchSkips(key, eids) {
+    if (key === this._skipKey) return;
+    this._skipKey = key;
+    this._unwatchSkips();
+    const events = [];
+    this._skipSub = this._hass.connection.subscribeMessage(msg => {
+      events.push(...(msg.events || []).filter(e => e.message === SKIP_MSG || e.message === UNSKIP_MSG));
+      this._skips = skippedFrom(events);
+      this._sig = null; this.hass = this._hass;
+    }, { type: 'logbook/event_stream', start_time: startOfDay(new Date()).toISOString(), entity_ids: eids });
+    this._skipSub.catch(err => console.error('family-chore-card: logbook stream failed', err));
   }
+  _unwatchSkips() { if (this._skipSub) this._skipSub.then(u => u()).catch(() => {}); this._skipSub = null; }
+  disconnectedCallback() { this._unwatchSkips(); this._skipKey = null; }
   // Undo a claim before the midnight approval: ChoreOps' disapprove button, which removes the kid's own claim (Kiosk mode lets the Hub do it).
   _undo(i, btn) {
     const ch = this._d.chores[i];
@@ -840,17 +848,18 @@ class FamilyChoreCard extends HTMLElement {
       btn.disabled = false; const row = btn.closest('.row'); row.classList.add('nope'); setTimeout(() => row.classList.remove('nope'), 400);
     });
   }
-  _skip(ch, btn) {
-    if (!ch?.skip || btn.disabled) return;
-    btn.disabled = true; // each call moves the due date one more occurrence, so never twice
-    // A shared chore (no user_name) skips for every kid, so mark it on each kid's sensor for it.
-    const eids = ch.skip.user_name ? [ch.eid] : Object.entries(this._hass.states)
-      .filter(([, s]) => s.attributes.purpose === 'purpose_chore_status' && s.attributes.chore_name === ch.skip.chore_name).map(([e]) => e);
-    this._hass.callService('choreops', 'skip_chore_due_date', ch.skip).then(() => Promise.all(eids.filter(Boolean).map(entity_id =>
-      this._hass.callService('logbook', 'log', { name: 'Family Hub', message: SKIP_MSG, entity_id })))).catch(err => {
+  // Skip undoes a pending claim first, so ChoreOps just sees the chore as not done.
+  async _skip(i, btn) {
+    const ch = this._d.chores[i];
+    if (!ch || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      if (ch.undo) await this._hass.callService('button', 'press', { entity_id: ch.undo });
+      await this._hass.callService('logbook', 'log', { name: 'Family Hub', message: ch.skipped ? UNSKIP_MSG : SKIP_MSG, entity_id: ch.eid });
+    } catch (err) {
       console.error('family-chore-card: skip failed', err);
       btn.disabled = false; const row = btn.closest('.row'); row.classList.add('nope'); setTimeout(() => row.classList.remove('nope'), 400);
-    });
+    }
   }
   _celebrate(row, ch) {
     this._party = true;
@@ -872,4 +881,4 @@ if (typeof customElements !== 'undefined') {
   customElements.define('family-chore-card', FamilyChoreCard);
   customElements.define('family-skip-page', FamilySkipPage);
 }
-if (typeof module !== 'undefined') module.exports = { FamilyHubStrategy, viewRange, mergeEvents, eventsOn, choreData, fmtPoints, moonPhase, moonSvg, timeRange };
+if (typeof module !== 'undefined') module.exports = { FamilyHubStrategy, viewRange, mergeEvents, eventsOn, choreData, skippedFrom, fmtPoints, moonPhase, moonSvg, timeRange };
