@@ -53,6 +53,17 @@ const BASE_CSS = `
         box-sizing: border-box; color: ${md('on-primary', '--text-primary-color')}; flex: none; }
   button { font: inherit; color: inherit; border: none; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 `;
+// Large pop-up sheet (forecast, settings, a kid's bank), shared by the view and the chore card.
+const SHEET_CSS = `
+      .scrim { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
+               background: color-mix(in srgb, ${md('scrim', '--primary-text-color')} 40%, transparent); }
+      .scrim[hidden] { display: none; }
+      .sheet { position: relative; width: 960px; max-height: 1600px; overflow: auto; box-sizing: border-box; padding: 48px;
+               border-radius: 28px; background: ${md('surface-container-high', '--card-background-color')}; animation: pop 300ms var(--ease); }
+      @keyframes pop { from { opacity: 0; transform: scale(0.92); } }
+      .close { position: absolute; top: 24px; right: 24px; width: 64px; height: 64px; border-radius: 32px; font-size: 48px;
+               background: ${md('surface-container-highest', '--secondary-background-color')}; }
+`;
 
 /* ---------------- Strategy: builds every view from person.* entities ---------------- */
 class FamilyHubStrategy extends HTMLElement {
@@ -169,7 +180,7 @@ class FamilyHubView extends HTMLElement {
     this._built = true;
     const c = this._c, root = this.attachShadow({ mode: 'open' });
     const me = c.layout === 'person' && c.people.find(x => x.slug === c.path);
-    root.innerHTML = `<style>${BASE_CSS}
+    root.innerHTML = `<style>${BASE_CSS}${SHEET_CSS}
       .frame { display: grid; grid-template-rows: auto 1fr 168px; height: 100vh; box-sizing: border-box;
                background: ${md('surface', '--primary-background-color')}; color: ${md('on-surface', '--primary-text-color')}; }
       .top { display: flex; align-items: center; justify-content: space-between; padding: var(--pad) var(--pad) 0 calc(var(--pad) + 8px);
@@ -180,9 +191,6 @@ class FamilyHubView extends HTMLElement {
       .wx:active { background: ${md('surface-container-highest', '--secondary-background-color')}; }
       .wx .t { font-size: 72px; line-height: 1; display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
       .wx .t ha-icon { --mdc-icon-size: 72px; color: ${md('primary', '--primary-color')}; }
-      .scrim { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center;
-               background: color-mix(in srgb, ${md('scrim', '--primary-text-color')} 40%, transparent); }
-      .scrim[hidden] { display: none; }
       .right { display: flex; align-items: center; gap: var(--pad); }
       .gear { flex: none; width: 64px; height: 64px; border-radius: 32px; display: flex; align-items: center; justify-content: center; background: var(--card-bg); }
       .gear ha-icon { --mdc-icon-size: 36px; color: var(--muted); }
@@ -194,11 +202,6 @@ class FamilyHubView extends HTMLElement {
                 font-size: 32px; font-weight: 500; background: var(--row-bg); transition: background 200ms; }
       .logout ha-icon, .refresh ha-icon, .kiosk ha-icon { --mdc-icon-size: 40px; }
       .logout.confirm { background: ${md('error', '--error-color')}; color: ${md('on-error', '--text-primary-color')}; }
-      .sheet { position: relative; width: 960px; max-height: 1600px; overflow: auto; box-sizing: border-box; padding: 48px;
-               border-radius: 28px; background: ${md('surface-container-high', '--card-background-color')}; animation: pop 300ms var(--ease); }
-      @keyframes pop { from { opacity: 0; transform: scale(0.92); } }
-      .close { position: absolute; top: 24px; right: 24px; width: 64px; height: 64px; border-radius: 32px; font-size: 48px;
-               background: ${md('surface-container-highest', '--secondary-background-color')}; }
       .now { display: flex; align-items: center; gap: 24px; }
       .now ha-icon { --mdc-icon-size: 140px; color: ${md('primary', '--primary-color')}; }
       .now .big { font-size: 128px; line-height: 1; }
@@ -228,9 +231,8 @@ class FamilyHubView extends HTMLElement {
       .content > * { min-height: 0; overflow: auto; }
       .left { display: flex; align-items: center; gap: 28px; }
       .left .av + div .time { font-size: 88px; } /* room for the photo and gear beside 12:59 PM */
-      .nav { display: flex; align-items: center; justify-content: space-around; padding: 0 var(--pad);
-             background: ${md('surface-container', '--card-background-color')}; }
-      .nav button { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 24px; min-width: 140px; min-height: 140px; justify-content: center; border-radius: 28px; }
+      .nav { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: ${md('surface-container', '--card-background-color')}; }
+      .nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; font-size: 24px; } /* the selected fifth fills edge to edge */
       .nav button.on { background: ${md('secondary-container', '--secondary-background-color')}; }
       .nav .home { width: 96px; height: 96px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
                    background: ${md('primary-container', '--secondary-background-color')}; }
@@ -730,7 +732,12 @@ class FamilyChoreCard extends HTMLElement {
     if (!this.shadowRoot) {
       this.toggleAttribute('skip', !!this._c.skip); // inside an adult's tabs: just the rows, with Skip
       this.attachShadow({ mode: 'open' });
-      this.shadowRoot.addEventListener('click', e => { const b = e.target.closest('button[data-i]'); if (b) (b.classList.contains('undo') ? this._undo : this._done).call(this, +b.dataset.i, b); });
+      this.shadowRoot.addEventListener('click', e => {
+        if (e.target.closest('.bank')) return this._showBank(true);
+        if (e.target.classList.contains('scrim') || e.target.closest('.close')) return this._showBank(false);
+        const b = e.target.closest('button[data-i]');
+        if (b) (b.classList.contains('undo') ? this._undo : this._done).call(this, +b.dataset.i, b);
+      });
     }
     const c = this._c, d = this._d, icon = esc(d?.icon || 'mdi:star');
     const p = { name: c.name, picture: c.picture, color: c.color };
@@ -740,6 +747,10 @@ class FamilyChoreCard extends HTMLElement {
     const inset = p => `inset(${((2 + 19 * (1 - p / 100)) / 24 * 100).toFixed(1)}% 0 0 0)`;
     const pig = d?.goal ? `<span class="pig" role="img" aria-label="${pct}% of ${esc(d.goal.name)}"><ha-icon icon="mdi:piggy-bank-outline"></ha-icon>
         <ha-icon class="fill" icon="mdi:piggy-bank" style="clip-path:${inset(this._pct ?? 0)}"></ha-icon></span>` : '';
+    const total = `<span class="stars" aria-label="${esc(d?.unit || '')}"><ha-icon icon="${icon}"></ha-icon>${d ? d.points : '–'}</span>`;
+    // The kid's bank sheet. Re-rendered with the card (so the total stays live); its content comes later.
+    const bank = `<div class="scrim" ${this._bankOpen ? '' : 'hidden'}><div class="sheet"><button class="close" aria-label="Close">×</button>
+      <div class="top"><span class="n">${esc(c.name)}</span>${total}</div></div></div>`;
     const body = !d ? `<div class="empty">Add ${esc(c.name)} as a user in ChoreOps to see chores here.</div>`
       : !d.chores.length ? `<div class="empty">No chores today 🎉</div>`
       : d.chores.map((ch, i) => `<div class="row ${ch.done ? 'done' : ch.skipped ? 'skipped' : ''}">
@@ -750,13 +761,17 @@ class FamilyChoreCard extends HTMLElement {
             : c.skip ? (ch.skip ? `<button class="skip" data-i="${i}">Skip</button>` : '')
             : ch.button ? `<button class="check" data-i="${i}" aria-label="Done"><ha-icon icon="mdi:check"></ha-icon></button>` : ''}
         </div>`).join('');
-    this.shadowRoot.innerHTML = `<style>${BASE_CSS}
+    this.shadowRoot.innerHTML = `<style>${BASE_CSS}${SHEET_CSS}
       ha-card { height: 100%; box-sizing: border-box; overflow: auto; border-radius: 28px; padding: var(--pad); background: var(--card-bg); }
       .head { display: flex; align-items: center; gap: 16px; font-size: 32px; font-weight: 500; margin-bottom: 16px; }
       .stars { display: flex; align-items: center; gap: 6px; font-size: 36px; color: ${md('tertiary', '--accent-color')}; }
       .stars ha-icon { --mdc-icon-size: 40px; }
       .head .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .head .goalpic { height: 80px; width: 120px; flex: none; object-fit: cover; border-radius: 16px; }
+      .bank { display: flex; align-items: center; gap: 12px; padding: 4px 16px 4px 8px; border-radius: 40px; }
+      .bank:active { background: var(--row-bg); }
+      .sheet .top { display: flex; align-items: center; gap: 20px; font-size: 44px; font-weight: 500; padding-right: 80px; min-height: 360px; align-items: flex-start; }
+      .sheet .top .n { flex: 1; }
+      .sheet .top .stars { font-size: 48px; } .sheet .top .stars ha-icon { --mdc-icon-size: 52px; }
       .pig { position: relative; flex: none; width: 80px; height: 80px; --mdc-icon-size: 80px; }
       .pig ha-icon { position: absolute; inset: 0; display: block; color: var(--muted); }
       .pig .fill { color: ${md('tertiary', '--accent-color')}; transition: clip-path 2500ms var(--ease); }
@@ -790,19 +805,25 @@ class FamilyChoreCard extends HTMLElement {
       @keyframes up { to { transform: translateY(-90px); opacity: 0; } }
       @container (max-width: 560px) { /* half-width Overview card: shrink the header so it stays on one line */
         .head { gap: 12px; font-size: 28px; } .head .av { width: 56px !important; height: 56px !important; font-size: 22px !important; }
-        .head .goalpic { width: 88px; height: 64px; border-radius: 14px; } .pig { width: 64px; height: 64px; --mdc-icon-size: 64px; }
+        .pig { width: 64px; height: 64px; --mdc-icon-size: 64px; }
         .stars { font-size: 30px; gap: 4px; } .stars ha-icon { --mdc-icon-size: 32px; }
         .row { gap: 12px; padding-left: 16px; } .row > ha-icon { --mdc-icon-size: 40px; } .row button.skip { min-width: 120px; }
         .row .check { width: 56px; min-width: 56px; height: 56px; min-height: 56px; --mdc-icon-size: 34px; } }
       @media (prefers-reduced-motion: reduce) { .party, .burst, .plus { animation: none; } }
     </style><ha-card>
-      <div class="head">${avatar(p, 64)}<span class="n">${esc(c.name)}</span><img class="goalpic" src="/local/goals/${esc(c.slug)}.jpg" alt="" onerror="this.remove()">${pig}<span class="stars" aria-label="${esc(d?.unit || '')}"><ha-icon icon="${icon}"></ha-icon>${d ? d.points : '–'}</span></div>
+      <div class="head">${avatar(p, 64)}<span class="n">${esc(c.name)}</span><button class="bank" aria-label="${esc(c.name)}'s bank">${pig}${total}</button></div>
       ${body}
-    </ha-card>`;
+    </ha-card>${bank}`;
     // Re-render starts the pig at its old level, then it fills slowly to the new one.
     const fill = this.shadowRoot.querySelector('.pig .fill');
     if (fill) requestAnimationFrame(() => requestAnimationFrame(() => { fill.style.clipPath = inset(pct); }));
     this._pct = pct;
+  }
+  _showBank(open) {
+    this._bankOpen = open;
+    clearTimeout(this._bankT);
+    if (open) this._bankT = setTimeout(() => this._showBank(false), 120000); // don't leave it up on the hub
+    this.shadowRoot.querySelector('.scrim').hidden = !open;
   }
   _done(i, btn) {
     const ch = this._d.chores[i];
