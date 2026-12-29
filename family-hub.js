@@ -798,7 +798,8 @@ class FamilyChoreCard extends HTMLElement {
       .stars { display: flex; align-items: center; gap: 6px; font-size: 36px; color: ${md('tertiary', '--accent-color')}; }
       .stars ha-icon { --mdc-icon-size: 40px; }
       .head .n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .bank { display: flex; align-items: center; gap: 12px; padding: 4px 16px 4px 8px; border-radius: 40px; }
+      .bank { display: flex; align-items: center; gap: 12px; padding: 4px 20px 4px 12px; border-radius: 40px;
+              border: 2px solid ${md('outline', '--divider-color')}; }
       .bank:active { background: var(--row-bg); }
       .sheet .top { display: flex; align-items: center; gap: 20px; font-size: 44px; font-weight: 500; padding-right: 80px; min-height: 360px; align-items: flex-start; }
       .sheet .top .n { flex: 1; }
