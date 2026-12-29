@@ -28,6 +28,35 @@ function moonPhase(date) {
   return { name, frac, waxing: age < SYNODIC / 2, lit: Math.round(frac * 100),
            next: toFull < toNew ? ['Full moon', Math.round(toFull)] : ['New moon', Math.round(toNew)] };
 }
+// Moonrise and moonset in the 24 h from t0 (a midnight), from HA's home location. Port of SunCalc's getMoonTimes
+// (github.com/mourner/suncalc, BSD-2, low-precision lunar position, about a minute off). Either may be null: some days have none.
+function moonTimes(t0, lat, lng) {
+  const rad = Math.PI / 180, e = rad * 23.4397, phi = rad * lat, hc = 0.133 * rad;
+  const alt = t => {
+    const d = t / 864e5 - 10957.5, L = rad * (218.316 + 13.176396 * d), M = rad * (134.963 + 13.064993 * d), F = rad * (93.272 + 13.22935 * d);
+    const l = L + rad * 6.289 * Math.sin(M), b = rad * 5.128 * Math.sin(F);
+    const ra = Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
+    const dec = Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.sin(e) * Math.sin(l));
+    const H = rad * (280.16 + 360.9856235 * d) + rad * lng - ra;
+    let h = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H));
+    const hr = Math.max(h, 0); h += 0.0002967 / Math.tan(hr + 0.00312536 / (hr + 0.08901179)); // refraction
+    return h - hc;
+  };
+  const at = hrs => alt(+t0 + hrs * 36e5);
+  let h0 = at(0), rise = null, set = null;
+  for (let i = 1; i <= 24 && (rise === null || set === null); i += 2) {
+    const h1 = at(i), h2 = at(i + 1), a = (h0 + h2) / 2 - h1, b = (h2 - h0) / 2, xe = -b / (2 * a), ye = (a * xe + b) * xe + h1, D = b * b - 4 * a * h1;
+    if (D >= 0) {
+      const dx = Math.sqrt(D) / (Math.abs(a) * 2); let x1 = xe - dx; const x2 = xe + dx;
+      const n = (Math.abs(x1) <= 1) + (Math.abs(x2) <= 1); if (x1 < -1) x1 = x2;
+      if (n === 1) { if (h0 < 0) rise ??= i + x1; else set ??= i + x1; }
+      else if (n === 2) { rise ??= i + (ye < 0 ? x2 : x1); set ??= i + (ye < 0 ? x1 : x2); }
+    }
+    h0 = h2;
+  }
+  const toDate = x => x === null ? null : new Date(+t0 + x * 36e5);
+  return { rise: toDate(rise), set: toDate(set) };
+}
 // Drawn moon: a dark disc, then the lit part as a half circle on the lit side closed by an elliptical terminator arc
 // whose width follows the exact fraction lit. Northern hemisphere: lit on the right while waxing, left while waning.
 function moonSvg({ frac, waxing }, size) {
@@ -355,7 +384,8 @@ class FamilyHubView extends HTMLElement {
         <ha-icon icon="${wxIcon(f.condition)}"></ha-icon><span class="c">${esc(condText(f.condition))}</span>
         <span class="rain">${f.precipitation_probability ? `${r(f.precipitation_probability)}%` : ''}</span>
         <span class="hl">${r(f.templow)}° / ${r(f.temperature)}°</span></div>`).join('');
-    const moon = moonPhase(new Date());
+    const moon = moonPhase(new Date()), mt = moonTimes(new Date().setHours(0, 0, 0, 0), h.config.latitude, h.config.longitude);
+    const hm = (d, what) => d ? `${what}s ${d.toLocaleTimeString(LANG(), { hour: 'numeric', minute: '2-digit' })}` : `No moon${what.toLowerCase()} today`;
     this.shadowRoot.querySelector('.sheet').innerHTML = `<button class="close" aria-label="Close">×</button>
       <div class="now"><ha-icon icon="${wxIcon(s.state)}"></ha-icon><div><div class="big">${r(a.temperature)}${esc(u)}</div>
       <div class="cond">${esc(h.formatEntityState ? h.formatEntityState(s) : s.state)}</div></div></div>
@@ -363,7 +393,8 @@ class FamilyHubView extends HTMLElement {
       ${hours ? `<h3>Next 12 hours</h3><div class="hours">${hours}</div>` : ''}
       ${days ? `<h3>7 days</h3>${days}` : ''}
       <h3>Moon</h3><div class="moon">${moonSvg(moon, 96)}<div><div class="cond">${moon.name}</div>
-        <div class="facts">${moon.lit}% lit · ${moon.next[0] === moon.name ? 'Peaks' : moon.next[0]} ${moon.next[1] === 0 ? 'today' : moon.next[1] === 1 ? 'tomorrow' : `in ${moon.next[1]} days`}</div></div></div>`;
+        <div class="facts">${moon.lit}% lit · ${moon.next[0] === moon.name ? 'Peaks' : moon.next[0]} ${moon.next[1] === 0 ? 'today' : moon.next[1] === 1 ? 'tomorrow' : `in ${moon.next[1]} days`}</div>
+        <div class="facts">${hm(mt.rise, 'Rise')} · ${hm(mt.set, 'Set')}</div></div></div>`;
   }
 }
 
@@ -920,4 +951,4 @@ if (typeof customElements !== 'undefined') {
   customElements.define('family-chore-card', FamilyChoreCard);
   customElements.define('family-skip-page', FamilySkipPage);
 }
-if (typeof module !== 'undefined') module.exports = { FamilyHubStrategy, viewRange, mergeEvents, eventsOn, choreData, fmtPoints, moonPhase, moonSvg, timeRange };
+if (typeof module !== 'undefined') module.exports = { FamilyHubStrategy, viewRange, mergeEvents, eventsOn, choreData, fmtPoints, moonPhase, moonSvg, moonTimes, timeRange };
