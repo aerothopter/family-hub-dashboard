@@ -58,7 +58,7 @@ function moonTimes(t0, lat, lng) {
   return { rise: toDate(rise), set: toDate(set) };
 }
 // Big piggy bank for the bank sheet: drawn outline, filled from the bottom with bills and quarters up to frac (0..1),
-// with a tick every 10% of the goal labeled in points. Pig body spans y 390 (empty) to 90 (full).
+// with a line every 20% of the goal labeled in points. Fill band: PIG_BOTTOM (empty) up PIG_SPAN (full).
 const PIG_BOTTOM = 440, PIG_SPAN = 335; // fill band: feet (empty) to top of the back (full)
 const PIG_BODY = 'M250 150 C330 90 520 90 580 140 C610 130 640 150 650 185 L690 185 Q705 185 705 200 L705 270 Q705 285 690 285 L655 285 '
   + 'C645 330 610 360 570 372 L560 430 Q558 440 548 440 L510 440 Q500 440 500 430 L498 385 C440 395 380 395 330 385 '
@@ -72,7 +72,7 @@ function pigSvg(goal, frac, fmt, icon) {
       ? `<g transform="translate(${cx} ${cy}) rotate(${r})"><rect class="bill" x="-40" y="-20" width="80" height="40" rx="5"/><circle class="bill-in" r="10"/></g>`
       : `<g transform="translate(${cx} ${cy})"><circle class="coin" r="22"/><circle class="coin-in" r="15"/></g>`);
   }
-  const ys = goal ? Array.from({ length: 20 }, (_, k) => [PIG_BOTTOM - PIG_SPAN * (k + 1) / 20, goal.cost * (k + 1) / 20]) : [];
+  const ys = goal ? Array.from({ length: 5 }, (_, k) => [PIG_BOTTOM - PIG_SPAN * (k + 1) / 5, goal.cost * (k + 1) / 5]) : [];
   const lines = ys.map(([y]) => `<line class="tick" x1="110" x2="720" y1="${y}" y2="${y}"/>`).join('');
   const labels = ys.map(([y, v]) => `<span class="lbl" style="top:${(y / 470 * 100).toFixed(2)}%">${fmt(v)}${icon}</span>`).join('');
   return `<div class="pigwrap"><div class="scale">${labels}</div><svg class="bigpig" viewBox="110 0 610 470" role="img" aria-label="${Math.round(frac * 100)}% of the goal">
@@ -836,14 +836,14 @@ class FamilyChoreCard extends HTMLElement {
               border: 2px solid ${md('outline', '--divider-color')}; }
       .bank:active { background: var(--row-bg); }
       .sheet .top { display: flex; align-items: center; gap: 20px; font-size: 44px; font-weight: 500; padding-right: 80px; }
-      .pigwrap { position: relative; margin-top: 32px; padding-left: 110px; }
+      .pigwrap { position: relative; margin-top: 32px; padding-left: 140px; }
       .bigpig { display: block; width: 100%; height: auto; overflow: visible; }
-      .scale { position: absolute; left: 0; top: 0; bottom: 0; width: 100px; }
+      .scale { position: absolute; left: 0; top: 0; bottom: 0; width: 128px; }
       .scale .lbl { position: absolute; right: 0; transform: translateY(-50%); display: flex; align-items: center; gap: 4px;
-                    font-size: 20px; line-height: 1; color: var(--muted); --mdc-icon-size: 20px; }
+                    font-size: 26px; line-height: 1; color: var(--muted); --mdc-icon-size: 28px; }
       .scale .lbl ha-icon { color: ${md('tertiary', '--accent-color')}; }
       .bigpig .outline > *, .bigpig .tick { fill: none; stroke: ${md('on-surface-variant', '--secondary-text-color')}; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
-      .bigpig .tick { stroke-width: 2; stroke: ${md('outline', '--divider-color')}; } .bigpig .outline .dot { fill: ${md('on-surface-variant', '--secondary-text-color')}; stroke: none; }
+      .bigpig .tick { stroke-width: 3; stroke: ${md('outline', '--divider-color')}; } .bigpig .outline .dot { fill: ${md('on-surface-variant', '--secondary-text-color')}; stroke: none; }
       .bigpig .bill { fill: ${md('tertiary-container', '--accent-color')}; stroke: ${md('tertiary', '--accent-color')}; stroke-width: 3; }
       .bigpig .bill-in { fill: none; stroke: ${md('tertiary', '--accent-color')}; stroke-width: 3; }
       .bigpig .coin { fill: ${md('surface-container-highest', '--secondary-background-color')}; stroke: ${md('outline', '--divider-color')}; stroke-width: 3; }
