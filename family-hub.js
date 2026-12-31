@@ -57,6 +57,32 @@ function moonTimes(t0, lat, lng) {
   const toDate = x => x === null ? null : new Date(+t0 + x * 36e5);
   return { rise: toDate(rise), set: toDate(set) };
 }
+// Big piggy bank for the bank sheet: drawn outline, filled from the bottom with bills and quarters up to frac (0..1),
+// with a tick every 10% of the goal labeled in points. Pig body spans y 390 (empty) to 90 (full).
+const PIG_BOTTOM = 440, PIG_SPAN = 335; // fill band: feet (empty) to top of the back (full)
+const PIG_BODY = 'M250 150 C330 90 520 90 580 140 C610 130 640 150 650 185 L690 185 Q705 185 705 200 L705 270 Q705 285 690 285 L655 285 '
+  + 'C645 330 610 360 570 372 L560 430 Q558 440 548 440 L510 440 Q500 440 500 430 L498 385 C440 395 380 395 330 385 '
+  + 'L328 430 Q326 440 316 440 L278 440 Q268 440 268 430 L262 368 C200 340 175 290 180 240 C185 190 210 165 250 150 Z';
+function pigSvg(goal, frac, fmt) {
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // fixed pile, same every render
+  const pile = [];
+  for (let y = PIG_BOTTOM; y > PIG_BOTTOM - PIG_SPAN - 40; y -= 26) for (let x = 170 + rnd() * 40; x < 720; x += 60 + rnd() * 30) {
+    const r = Math.round(rnd() * 70 - 35), cx = x.toFixed(0), cy = (y - rnd() * 14).toFixed(0);
+    pile.push(rnd() < 0.55
+      ? `<g transform="translate(${cx} ${cy}) rotate(${r})"><rect class="bill" x="-40" y="-20" width="80" height="40" rx="5"/><circle class="bill-in" r="10"/></g>`
+      : `<g transform="translate(${cx} ${cy})"><circle class="coin" r="22"/><circle class="coin-in" r="15"/></g>`);
+  }
+  const ticks = goal ? Array.from({ length: 10 }, (_, k) => { const y = PIG_BOTTOM - PIG_SPAN * (k + 1) / 10;
+    return `<line class="tick" x1="80" x2="104" y1="${y}" y2="${y}"/><text class="lbl" x="68" y="${y}">${fmt(goal.cost * (k + 1) / 10)}</text>`; }).join('') : '';
+  return `<svg class="bigpig" viewBox="0 0 760 470" role="img" aria-label="${Math.round(frac * 100)}% of the goal">
+    <defs><clipPath id="pigbody"><path d="${PIG_BODY}"/></clipPath><clipPath id="piglevel"><rect class="level" x="0" y="0" width="760" height="470"
+      style="transform: translateY(${PIG_BOTTOM - PIG_SPAN * frac}px)"/></clipPath></defs>
+    ${goal ? `<line class="tick" x1="104" x2="104" y1="${PIG_BOTTOM}" y2="${PIG_BOTTOM - PIG_SPAN}"/>${ticks}` : ''}
+    <g clip-path="url(#pigbody)"><g clip-path="url(#piglevel)">${pile.join('')}</g></g>
+    <g class="outline"><path d="${PIG_BODY}"/><path d="M522 112 L550 52 L586 136"/><path d="M182 236 C140 232 128 192 158 186 C184 182 182 214 160 212"/>
+      <line x1="360" y1="128" x2="470" y2="128"/><path d="M655 200 L655 270"/>
+      <circle class="dot" cx="590" cy="190" r="10"/><circle class="dot" cx="680" cy="220" r="7"/><circle class="dot" cx="680" cy="250" r="7"/></g></svg>`;
+}
 // Drawn moon: a dark disc, then the lit part as a half circle on the lit side closed by an elliptical terminator arc
 // whose width follows the exact fraction lit. Northern hemisphere: lit on the right while waxing, left while waning.
 function moonSvg({ frac, waxing }, size) {
@@ -787,7 +813,9 @@ class FamilyChoreCard extends HTMLElement {
     const total = `<span class="stars" aria-label="${esc(d?.unit || '')}"><ha-icon icon="${icon}"></ha-icon>${d ? d.points : '–'}</span>`;
     // The kid's bank sheet. Re-rendered with the card (so the total stays live); its content comes later.
     const bank = `<div class="scrim" ${this._bankOpen ? '' : 'hidden'}><div class="sheet"><button class="close" aria-label="Close">×</button>
-      <div class="top"><span class="n">${esc(c.name)}</span>${total}</div></div></div>`;
+      <div class="top"><span class="n">${esc(c.name)}</span>${total}</div>
+      <div class="goal">${d?.goal ? `Saving for <b>${esc(d.goal.name)}</b>` : 'Add a reward in ChoreOps to set a goal.'}</div>
+      ${pigSvg(d?.goal, d?.goal ? Math.min(1, d.shown / d.goal.cost) : 0, v => v.toLocaleString(LANG(), { maximumFractionDigits: 2 }))}</div></div>`;
     const body = !d ? `<div class="empty">Add ${esc(c.name)} as a user in ChoreOps to see chores here.</div>`
       : !d.chores.length ? `<div class="empty">No chores today 🎉</div>`
       : d.chores.map((ch, i) => `<div class="row ${ch.done ? 'done' : ch.locked ? 'locked' : ''}">
@@ -807,7 +835,16 @@ class FamilyChoreCard extends HTMLElement {
       .bank { display: flex; align-items: center; gap: 12px; padding: 4px 20px 4px 12px; border-radius: 40px;
               border: 2px solid ${md('outline', '--divider-color')}; }
       .bank:active { background: var(--row-bg); }
-      .sheet .top { display: flex; align-items: center; gap: 20px; font-size: 44px; font-weight: 500; padding-right: 80px; min-height: 360px; align-items: flex-start; }
+      .sheet .top { display: flex; align-items: center; gap: 20px; font-size: 44px; font-weight: 500; padding-right: 80px; }
+      .bigpig { display: block; width: 100%; height: auto; margin-top: 24px; }
+      .bigpig .outline > *, .bigpig .tick { fill: none; stroke: ${md('on-surface-variant', '--secondary-text-color')}; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
+      .bigpig .tick { stroke-width: 4; } .bigpig .outline .dot { fill: ${md('on-surface-variant', '--secondary-text-color')}; stroke: none; }
+      .bigpig .lbl { font-size: 26px; text-anchor: end; dominant-baseline: middle; fill: var(--muted); }
+      .bigpig .bill { fill: ${md('tertiary-container', '--accent-color')}; stroke: ${md('tertiary', '--accent-color')}; stroke-width: 3; }
+      .bigpig .bill-in { fill: none; stroke: ${md('tertiary', '--accent-color')}; stroke-width: 3; }
+      .bigpig .coin { fill: ${md('surface-container-highest', '--secondary-background-color')}; stroke: ${md('outline', '--divider-color')}; stroke-width: 3; }
+      .bigpig .coin-in { fill: none; stroke: ${md('outline', '--divider-color')}; stroke-width: 2; stroke-dasharray: 3 3; }
+      .sheet .goal { font-size: 34px; color: var(--muted); margin-top: 8px; } .sheet .goal b { font-weight: 500; color: ${md('on-surface', '--primary-text-color')}; }
       .sheet .top .n { flex: 1; }
       .sheet .top .stars { font-size: 48px; } .sheet .top .stars ha-icon { --mdc-icon-size: 52px; }
       .pig { position: relative; flex: none; width: 80px; height: 80px; --mdc-icon-size: 80px; }
@@ -858,6 +895,8 @@ class FamilyChoreCard extends HTMLElement {
     clearTimeout(this._bankT);
     if (open) this._bankT = setTimeout(() => this._showBank(false), 120000); // don't leave it up on the hub
     this.shadowRoot.querySelector('.scrim').hidden = !open;
+    const lvl = open && this.shadowRoot.querySelector('.bigpig .level'); // fill slowly from empty each time it opens
+    if (lvl) lvl.animate([{ transform: `translateY(${PIG_BOTTOM}px)` }, { transform: lvl.style.transform }], { duration: 2500, easing: 'cubic-bezier(0.2, 0, 0, 1)' });
   }
   _done(i, btn) {
     const ch = this._d.chores[i];
