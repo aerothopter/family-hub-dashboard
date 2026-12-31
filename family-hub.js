@@ -740,7 +740,7 @@ function choreData(states, names, locked = new Set()) {
              done: CHORE_DONE.includes(r.state) || CHORE_PENDING.includes(r.state),
              undo: CHORE_PENDING.includes(r.state) ? at.disapprove_button_eid || null : null, locked: locked.has(r.eid) && !CHORE_DONE.includes(r.state), button: at.can_claim ? at.claim_button_eid : null,
              lock: !CHORE_DONE.includes(r.state) }; // a claimed (pending) chore may be locked: its claim is undone first
-  }).map(ch => (ch.locked ? { ...ch, done: false, undo: null, button: null, lock: false } : ch)).sort((x, y) => (x.done || x.locked) - (y.done || y.locked));
+  }).map(ch => (ch.locked ? { ...ch, done: false, undo: null, button: null, lock: false } : ch)); // keep ChoreOps' order: rows don't jump when done
   const pointsEid = (a.core_sensors || {}).points_eid;
   const pts = states[pointsEid];
   const value = +pts?.state || 0; // ChoreOps' own total (the Manage page edits this one)
@@ -926,7 +926,7 @@ class FamilyChoreCard extends HTMLElement {
       { duration: 1000, easing: 'cubic-bezier(0.2, 0, 0, 1)', fill: 'forwards' });
     } };
     const [x0, y0] = mid(row.querySelector('.check') || row);
-    row.classList.add('party');
+    row.classList.add('party', 'done'); row.querySelector('.check')?.classList.add('on'); // done look now; the real state renders after
     if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
       spray(x0, y0, 14, 260, 64);
       if (total) {
