@@ -63,7 +63,7 @@ const PIG_BOTTOM = 440, PIG_SPAN = 335; // fill band: feet (empty) to top of the
 const PIG_BODY = 'M250 150 C330 90 520 90 580 140 C610 130 640 150 650 185 L690 185 Q705 185 705 200 L705 270 Q705 285 690 285 L655 285 '
   + 'C645 330 610 360 570 372 L560 430 Q558 440 548 440 L510 440 Q500 440 500 430 L498 385 C440 395 380 395 330 385 '
   + 'L328 430 Q326 440 316 440 L278 440 Q268 440 268 430 L262 368 C200 340 175 290 180 240 C185 190 210 165 250 150 Z';
-function pigSvg(goal, frac, fmt) {
+function pigSvg(goal, frac, fmt, icon) {
   let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // fixed pile, same every render
   const pile = [];
   for (let y = PIG_BOTTOM; y > PIG_BOTTOM - PIG_SPAN - 40; y -= 26) for (let x = 170 + rnd() * 40; x < 720; x += 60 + rnd() * 30) {
@@ -72,16 +72,16 @@ function pigSvg(goal, frac, fmt) {
       ? `<g transform="translate(${cx} ${cy}) rotate(${r})"><rect class="bill" x="-40" y="-20" width="80" height="40" rx="5"/><circle class="bill-in" r="10"/></g>`
       : `<g transform="translate(${cx} ${cy})"><circle class="coin" r="22"/><circle class="coin-in" r="15"/></g>`);
   }
-  const ticks = goal ? Array.from({ length: 10 }, (_, k) => { const y = PIG_BOTTOM - PIG_SPAN * (k + 1) / 10;
-    return `<line class="tick" x1="80" x2="104" y1="${y}" y2="${y}"/><text class="lbl" x="68" y="${y}">${fmt(goal.cost * (k + 1) / 10)}</text>`; }).join('') : '';
-  return `<svg class="bigpig" viewBox="0 0 760 470" role="img" aria-label="${Math.round(frac * 100)}% of the goal">
+  const ys = goal ? Array.from({ length: 20 }, (_, k) => [PIG_BOTTOM - PIG_SPAN * (k + 1) / 20, goal.cost * (k + 1) / 20]) : [];
+  const lines = ys.map(([y]) => `<line class="tick" x1="110" x2="720" y1="${y}" y2="${y}"/>`).join('');
+  const labels = ys.map(([y, v]) => `<span class="lbl" style="top:${(y / 470 * 100).toFixed(2)}%">${fmt(v)}${icon}</span>`).join('');
+  return `<div class="pigwrap"><div class="scale">${labels}</div><svg class="bigpig" viewBox="110 0 610 470" role="img" aria-label="${Math.round(frac * 100)}% of the goal">
     <defs><clipPath id="pigbody"><path d="${PIG_BODY}"/></clipPath><clipPath id="piglevel"><rect class="level" x="0" y="0" width="760" height="470"
       style="transform: translateY(${PIG_BOTTOM - PIG_SPAN * frac}px)"/></clipPath></defs>
-    ${goal ? `<line class="tick" x1="104" x2="104" y1="${PIG_BOTTOM}" y2="${PIG_BOTTOM - PIG_SPAN}"/>${ticks}` : ''}
     <g clip-path="url(#pigbody)"><g clip-path="url(#piglevel)">${pile.join('')}</g></g>
     <g class="outline"><path d="${PIG_BODY}"/><path d="M522 112 L550 52 L586 136"/><path d="M182 236 C140 232 128 192 158 186 C184 182 182 214 160 212"/>
       <line x1="360" y1="128" x2="470" y2="128"/><path d="M655 200 L655 270"/>
-      <circle class="dot" cx="590" cy="190" r="10"/><circle class="dot" cx="680" cy="220" r="7"/><circle class="dot" cx="680" cy="250" r="7"/></g></svg>`;
+      <circle class="dot" cx="590" cy="190" r="10"/><circle class="dot" cx="680" cy="220" r="7"/><circle class="dot" cx="680" cy="250" r="7"/></g>${lines}</svg></div>`;
 }
 // Drawn moon: a dark disc, then the lit part as a half circle on the lit side closed by an elliptical terminator arc
 // whose width follows the exact fraction lit. Northern hemisphere: lit on the right while waxing, left while waning.
@@ -775,7 +775,7 @@ function choreData(states, names, locked = new Set()) {
   // Savings goal: the kid's most expensive ChoreOps reward.
   const goal = (a.rewards || []).reduce((g, r) => (+r.cost > +(g?.cost || 0) ? r : g), null);
   // Icon and name chosen in ChoreOps' points settings; with no icon set, ChoreOps' own default is a star.
-  return { user: a.user_name, eids: rows.map(r => r.eid).filter(Boolean), value, shown, points, icon: pts?.attributes.icon || 'mdi:star', unit: pts?.attributes.unit_of_measurement || 'Points', chores, goal: goal && { name: goal.name, cost: +goal.cost } };
+  return { user: a.user_name, eids: rows.map(r => r.eid).filter(Boolean), value, shown, points, prec, icon: pts?.attributes.icon || 'mdi:star', unit: pts?.attributes.unit_of_measurement || 'Points', chores, goal: goal && { name: goal.name, cost: +goal.cost } };
 }
 
 class FamilyChoreCard extends HTMLElement {
@@ -813,9 +813,9 @@ class FamilyChoreCard extends HTMLElement {
     const total = `<span class="stars" aria-label="${esc(d?.unit || '')}"><ha-icon icon="${icon}"></ha-icon>${d ? d.points : '–'}</span>`;
     // The kid's bank sheet. Re-rendered with the card (so the total stays live); its content comes later.
     const bank = `<div class="scrim" ${this._bankOpen ? '' : 'hidden'}><div class="sheet"><button class="close" aria-label="Close">×</button>
-      <div class="top"><span class="n">${esc(c.name)}</span>${total}</div>
-      <div class="goal">${d?.goal ? `Saving for <b>${esc(d.goal.name)}</b>` : 'Add a reward in ChoreOps to set a goal.'}</div>
-      ${pigSvg(d?.goal, d?.goal ? Math.min(1, d.shown / d.goal.cost) : 0, v => v.toLocaleString(LANG(), { maximumFractionDigits: 2 }))}</div></div>`;
+      <div class="top">${avatar(p, 96)}<div class="who"><div class="n">${esc(c.name)}</div>
+        <div class="goal">${d?.goal ? `Saving for <b>${esc(d.goal.name)}</b>` : 'Add a reward in ChoreOps to set a goal.'}</div></div>${total}</div>
+      ${pigSvg(d?.goal, d?.goal ? Math.min(1, d.shown / d.goal.cost) : 0, v => fmtPoints(v, d.prec), `<ha-icon icon="${icon}"></ha-icon>`)}</div></div>`;
     const body = !d ? `<div class="empty">Add ${esc(c.name)} as a user in ChoreOps to see chores here.</div>`
       : !d.chores.length ? `<div class="empty">No chores today 🎉</div>`
       : d.chores.map((ch, i) => `<div class="row ${ch.done ? 'done' : ch.locked ? 'locked' : ''}">
@@ -836,16 +836,20 @@ class FamilyChoreCard extends HTMLElement {
               border: 2px solid ${md('outline', '--divider-color')}; }
       .bank:active { background: var(--row-bg); }
       .sheet .top { display: flex; align-items: center; gap: 20px; font-size: 44px; font-weight: 500; padding-right: 80px; }
-      .bigpig { display: block; width: 100%; height: auto; margin-top: 24px; }
+      .pigwrap { position: relative; margin-top: 32px; padding-left: 110px; }
+      .bigpig { display: block; width: 100%; height: auto; overflow: visible; }
+      .scale { position: absolute; left: 0; top: 0; bottom: 0; width: 100px; }
+      .scale .lbl { position: absolute; right: 0; transform: translateY(-50%); display: flex; align-items: center; gap: 4px;
+                    font-size: 20px; line-height: 1; color: var(--muted); --mdc-icon-size: 20px; }
+      .scale .lbl ha-icon { color: ${md('tertiary', '--accent-color')}; }
       .bigpig .outline > *, .bigpig .tick { fill: none; stroke: ${md('on-surface-variant', '--secondary-text-color')}; stroke-width: 8; stroke-linecap: round; stroke-linejoin: round; }
-      .bigpig .tick { stroke-width: 4; } .bigpig .outline .dot { fill: ${md('on-surface-variant', '--secondary-text-color')}; stroke: none; }
-      .bigpig .lbl { font-size: 26px; text-anchor: end; dominant-baseline: middle; fill: var(--muted); }
+      .bigpig .tick { stroke-width: 2; stroke: ${md('outline', '--divider-color')}; } .bigpig .outline .dot { fill: ${md('on-surface-variant', '--secondary-text-color')}; stroke: none; }
       .bigpig .bill { fill: ${md('tertiary-container', '--accent-color')}; stroke: ${md('tertiary', '--accent-color')}; stroke-width: 3; }
       .bigpig .bill-in { fill: none; stroke: ${md('tertiary', '--accent-color')}; stroke-width: 3; }
       .bigpig .coin { fill: ${md('surface-container-highest', '--secondary-background-color')}; stroke: ${md('outline', '--divider-color')}; stroke-width: 3; }
       .bigpig .coin-in { fill: none; stroke: ${md('outline', '--divider-color')}; stroke-width: 2; stroke-dasharray: 3 3; }
-      .sheet .goal { font-size: 34px; color: var(--muted); margin-top: 8px; } .sheet .goal b { font-weight: 500; color: ${md('on-surface', '--primary-text-color')}; }
-      .sheet .top .n { flex: 1; }
+      .sheet .goal { font-size: 32px; font-weight: 400; color: var(--muted); margin-top: 4px; } .sheet .goal b { font-weight: 500; color: ${md('on-surface', '--primary-text-color')}; }
+      .sheet .top .who { flex: 1; min-width: 0; }
       .sheet .top .stars { font-size: 48px; } .sheet .top .stars ha-icon { --mdc-icon-size: 52px; }
       .pig { position: relative; flex: none; width: 80px; height: 80px; --mdc-icon-size: 80px; }
       .pig ha-icon { position: absolute; inset: 0; display: block; color: var(--muted); }
